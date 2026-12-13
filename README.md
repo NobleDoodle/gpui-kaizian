@@ -1,3 +1,18 @@
+# gpui-kaizian
+
+**Kaizian's fork of [gpui-omarchy](https://github.com/huacnlee/gpui-omarchy)** by Jason Lee (huacnlee), MIT licensed (see [LICENSE](LICENSE)). It is the same component library at its 0.1.3 release, and it keeps its crate name, `gpui-omarchy`, so an app can swap it in with a `[patch.crates-io]` entry:
+
+```toml
+[patch.crates-io]
+gpui-omarchy = { git = "https://github.com/NobleDoodle/gpui-kaizian", tag = "v0.1.3-kaizian.1" }
+```
+
+What the fork changes: the system theme is Kaizian's. It is read from `$HOME/.local/state/kaizian/current` (`theme/colors.toml` and `theme.name`) and followed there as the theme changes; no other location is read. The default theme name and the watcher's messages say Kaizian. Kaizian's disktree ([kaizian-disktree](https://github.com/NobleDoodle/kaizian-disktree)) builds with it. The crate is not published to crates.io from here.
+
+Upstream's README follows.
+
+---
+
 # gpui-omarchy
 
 **gpui-omarchy is a [gpui-kit](https://gpui-kit.com/) component library designed specifically for the Omarchy system.** It follows Omarchy’s UI and UX conventions, helping developers build desktop applications that feel at home in Omarchy.
@@ -29,15 +44,13 @@ UI typography, spacing, icon sizes and control dimensions use rem units and foll
 `gpui_omarchy::init(cx)` initializes base and first reads:
 
 ```text
-$HOME/.local/state/omarchy/current/theme/colors.toml
-$HOME/.local/state/omarchy/current/theme.name
+$HOME/.local/state/kaizian/current/theme/colors.toml
+$HOME/.local/state/kaizian/current/theme.name
 ```
 
-If the current directory does not exist, the loader supports the legacy `$HOME/.config/omarchy/current` location. If the current directory exists but its theme is invalid, it falls back to Tokyo Night without loading a stale legacy theme.
+Kaizian's theme switch replaces that directory and rewrites `theme.name`; the watcher follows both. If the files are missing or the theme is invalid, it falls back to Tokyo Night.
 
-Both ANSI `color0..15` and semantic Omarchy color formats are supported. Missing files, insufficient permissions, invalid formats or missing required colors cause the entire palette to fall back to Tokyo Night. Non-Omarchy systems require no configuration.
-
-Theme locations and the theme-name file follow the [Omarchy theme-set script](https://github.com/basecamp/omarchy/blob/master/bin/omarchy-theme-set). See the [ANSI theme](https://github.com/basecamp/omarchy/blob/master/themes/tokyo-night/colors.toml) and [semantic theme](https://github.com/basecamp/omarchy/blob/quattro/themes/tokyo-night/colors.toml) for color formats.
+Both ANSI `color0..15` and semantic color formats are supported. Missing files, insufficient permissions, invalid formats or missing required colors cause the entire palette to fall back to Tokyo Night. Other systems require no configuration.
 
 Native applications follow the system theme after `init`: filesystem events detect palette edits and theme symlink replacements, and all windows update only when the theme changes. Applying an explicit theme with `Theme::apply(cx)` stops following; `Theme::follow_system(cx)` resumes it. `Theme::system_or_default()` remains a one-time snapshot. `Theme::follow_system(cx)` does nothing in browsers; initialization still supplies the default palette. `shell.toml` size and state overrides are not yet implemented. Flexoki Light is available for previewing light colors; the gallery follows the system theme by default.
 
@@ -140,22 +153,7 @@ bun run dev
 
 ## Publishing
 
-The [Publish crate workflow](.github/workflows/publish.yml) publishes to crates.io when a `v*` tag is pushed. It checks that the tag exactly matches `v` followed by the version in `Cargo.toml`, runs formatting and tests, and verifies the package with `cargo publish --dry-run` before uploading.
-
-Set the repository Actions secret `CARGO_REGISTRY_TOKEN` to a crates.io API token with permission to publish `gpui-omarchy`. The token is only passed to the final publish step.
-
-To release:
-
-1. Update `version` in `Cargo.toml` and regenerate `Cargo.lock` with `cargo check`.
-2. Commit and push the release changes, including the workflow.
-3. Create and push the matching tag, for example:
-
-   ```sh
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
-
-Use a new version for each release; crates.io does not allow replacing an existing version. A tag/version mismatch or failed check stops publication.
+This fork is not published to crates.io; apps use it from its git tags (see the top of this file).
 
 ## License
 

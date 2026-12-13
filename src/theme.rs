@@ -174,8 +174,8 @@ impl Theme {
 }
 
 /// The system monospace face: macOS and Windows stock fonts, and on Linux the
-/// family fontconfig resolves for `monospace`, which is where `omarchy font
-/// set` records the user's choice (the same query as `omarchy-font-current`).
+/// family fontconfig resolves for `monospace`, which is where `kaizian-font-set`
+/// records the user's choice (the same query as `kaizian-font-current`).
 /// Resolved once per process.
 pub(crate) fn default_mono_font() -> SharedString {
     static FONT: std::sync::OnceLock<SharedString> = std::sync::OnceLock::new();

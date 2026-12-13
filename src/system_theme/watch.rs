@@ -36,7 +36,7 @@ impl PaletteWatcher {
             // Reading the palette must not trigger another reload on Linux.
             if !matches!(&event, Ok(event) if event.kind.is_access()) {
                 if let Err(error) = event {
-                    eprintln!("Omarchy theme watcher error: {error}");
+                    eprintln!("Kaizian theme watcher error: {error}");
                 }
                 let _ = sender.try_send(());
             }
@@ -53,13 +53,8 @@ impl PaletteWatcher {
         let mut desired = BTreeMap::new();
         // Start at both consumed files so file symlinks are followed too;
         // retaining their lexical ancestors also catches link replacement.
-        for relative in [
-            ".local/state/omarchy/current/theme/colors.toml",
-            ".local/state/omarchy/current/theme.name",
-            ".config/omarchy/current/theme/colors.toml",
-            ".config/omarchy/current/theme.name",
-        ] {
-            let path = home.join(relative);
+        let current = home.join(super::CURRENT);
+        for path in [current.join("theme/colors.toml"), current.join("theme.name")] {
             for ancestor in path.ancestors() {
                 add_directory(ancestor, &mut desired);
                 // Also watch a dangling link's target parents for later creation.
@@ -95,7 +90,7 @@ impl PaletteWatcher {
                         self.paths.insert(path, identity);
                     }
                     Err(error) => {
-                        eprintln!("Cannot watch Omarchy path {}: {error}", path.display())
+                        eprintln!("Cannot watch Kaizian theme path {}: {error}", path.display())
                     }
                 }
             }

@@ -1,8 +1,11 @@
-//! Omarchy's current theme is a directory (or symlink), not an OS identity flag.
+//! Kaizian's current theme is a directory (or symlink), not an OS identity flag.
 use crate::Theme;
 use gpui_kit::base::ThemeAppearance;
 use gpui_kit::{Hsla, Rgba, rgb};
 use std::{fmt, fs, path::Path};
+
+/// The current theme's directory under HOME: `theme/colors.toml` and `theme.name`.
+pub(crate) const CURRENT: &str = ".local/state/kaizian/current";
 
 #[cfg(not(target_family = "wasm"))]
 mod watch;
@@ -35,7 +38,7 @@ pub(crate) fn stop_following(cx: &mut gpui_kit::App) {
 impl Theme {
     /// Apply the system palette and follow changes until an explicit theme is applied.
     /// Native apps reload on filesystem events off the UI thread, following replaced symlinks.
-    /// Does nothing in browsers, where the Omarchy filesystem is unavailable.
+    /// Does nothing in browsers, where the theme files are unavailable.
     pub fn follow_system(cx: &mut gpui_kit::App) {
         #[cfg(not(target_family = "wasm"))]
         Self::follow_system_from_home(std::env::var_os("HOME").map(Into::into), cx);
@@ -57,7 +60,7 @@ impl Theme {
         let (mut watcher, events) = match watcher {
             Ok(watcher) => watcher,
             Err(error) => {
-                eprintln!("Cannot watch Omarchy theme: {error}");
+                eprintln!("Cannot watch the Kaizian theme: {error}");
                 return;
             }
         };
@@ -82,9 +85,7 @@ impl Theme {
         cx.set_global(SystemThemeWatcher { _task: task });
     }
 
-    /// Read `$HOME/.local/state/omarchy/current/theme/colors.toml`.
-    /// Older installations fall back to `.config/omarchy/current` when the
-    /// current state directory is absent.
+    /// Read `$HOME/.local/state/kaizian/current/theme/colors.toml`.
     /// Missing HOME, unreadable files, and invalid palettes fall back atomically.
     pub fn system_or_default() -> Self {
         let home = std::env::var_os("HOME");
@@ -93,22 +94,11 @@ impl Theme {
 
     fn system_from_home(home: Option<&Path>) -> Self {
         home.filter(|home| !home.as_os_str().is_empty())
-            .and_then(|home| {
-                let current = home.join(".local/state/omarchy/current");
-                // An existing but unreadable/broken current theme must not revive
-                // a stale legacy theme left over from an upgrade.
-                let path = match fs::symlink_metadata(&current) {
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                        home.join(".config/omarchy/current")
-                    }
-                    _ => current,
-                };
-                Self::from_current_dir(path).ok()
-            })
+            .and_then(|home| Self::from_current_dir(home.join(CURRENT)).ok())
             .unwrap_or_else(Self::tokyo_night)
     }
 
-    /// Read an Omarchy `current` directory, including optional `theme.name`.
+    /// Read a Kaizian `current` directory, including optional `theme.name`.
     pub fn from_current_dir(path: impl AsRef<Path>) -> Result<Self, ThemeLoadError> {
         let path = path.as_ref();
         let file = path.join("theme/colors.toml");
@@ -117,11 +107,11 @@ impl Theme {
         let name = fs::read_to_string(path.join("theme.name"))
             .ok()
             .filter(|name| !name.trim().is_empty())
-            .unwrap_or_else(|| "Omarchy".into());
+            .unwrap_or_else(|| "Kaizian".into());
         Self::from_colors_toml(name.trim(), &contents)
     }
 
-    /// Supports both ANSI `color0..15` and semantic Omarchy palettes.
+    /// Supports both ANSI `color0..15` and semantic palettes.
     /// Required roles must be present. Optional surfaces derive from this palette.
     pub fn from_colors_toml(name: &str, contents: &str) -> Result<Self, ThemeLoadError> {
         let values: toml::Table =
@@ -258,7 +248,7 @@ mod tests {
     ) {
         cx.background_executor.allow_parking();
         let home = tempfile::tempdir().unwrap();
-        let current = home.path().join(".local/state/omarchy/current");
+        let current = home.path().join(CURRENT);
         let first = home.path().join("first");
         let external = tempfile::tempdir().unwrap();
         let second = external.path().join("second");
@@ -303,7 +293,7 @@ mod tests {
     #[gpui_kit::test]
     fn following_system_tracks_external_palette_and_name_files(cx: &mut gpui_kit::TestAppContext) {
         cx.background_executor.allow_parking();
-        for location in [".local/state/omarchy/current", ".config/omarchy/current"] {
+        for location in [CURRENT] {
             let home = tempfile::tempdir().unwrap();
             let palette_dir = tempfile::tempdir().unwrap();
             let name_dir = tempfile::tempdir().unwrap();
@@ -353,7 +343,7 @@ mod tests {
             wait_for_theme(cx, |theme| theme.accent == Hsla::from(rgb(0x654321)));
 
             fs::remove_file(&name).unwrap();
-            wait_for_theme(cx, |theme| theme.name.as_ref() == "Omarchy");
+            wait_for_theme(cx, |theme| theme.name.as_ref() == "Kaizian");
             fs::write(&name, "Recovered").unwrap();
             wait_for_theme(cx, |theme| theme.name.as_ref() == "Recovered");
             cx.update(stop_following);
@@ -373,13 +363,7 @@ mod tests {
             assert_eq!(cx.global::<Theme>().name.as_ref(), "Tokyo Night");
         });
         cx.run_until_parked();
-        let legacy = home.path().join(".config/omarchy/current");
-        fs::create_dir_all(legacy.join("theme")).unwrap();
-        fs::write(legacy.join("theme/colors.toml"), ANSI).unwrap();
-        fs::write(legacy.join("theme.name"), "Legacy").unwrap();
-        wait_for_theme(cx, |theme| theme.name.as_ref() == "Legacy");
-
-        let current = home.path().join(".local/state/omarchy/current");
+        let current = home.path().join(CURRENT);
         fs::create_dir_all(current.join("theme")).unwrap();
         fs::write(current.join("theme/colors.toml"), ANSI).unwrap();
         fs::write(current.join("theme.name"), "Current").unwrap();
@@ -397,8 +381,9 @@ mod tests {
         .unwrap();
         wait_for_theme(cx, |theme| theme.accent == Hsla::from(rgb(0x123456)));
 
+        // A theme switch removes the current directory and writes a new one.
         fs::remove_dir_all(&current).unwrap();
-        wait_for_theme(cx, |theme| theme.name.as_ref() == "Legacy");
+        wait_for_theme(cx, |theme| theme.name.as_ref() == "Tokyo Night");
         fs::create_dir_all(current.join("theme")).unwrap();
         fs::write(current.join("theme/colors.toml"), ANSI).unwrap();
         fs::write(current.join("theme.name"), "Recreated").unwrap();
@@ -419,7 +404,7 @@ mod tests {
     ) {
         cx.background_executor.allow_parking();
         let home = tempfile::tempdir().unwrap();
-        let current = home.path().join(".local/state/omarchy/current/theme");
+        let current = home.path().join(CURRENT).join("theme");
         fs::create_dir_all(&current).unwrap();
         fs::write(current.join("colors.toml"), ANSI).unwrap();
         cx.update(|cx| {
@@ -452,7 +437,7 @@ mod tests {
     #[test]
     fn system_loader_reads_current_theme_and_falls_back_after_corruption() {
         let home = tempfile::tempdir().unwrap();
-        let current = home.path().join(".config/omarchy/current");
+        let current = home.path().join(CURRENT);
         fs::create_dir_all(current.join("theme")).unwrap();
         fs::write(current.join("theme/colors.toml"), ANSI).unwrap();
         fs::write(current.join("theme.name"), "Custom Light\n").unwrap();
@@ -476,31 +461,30 @@ mod tests {
     }
 
     #[test]
-    fn state_directory_takes_precedence_over_legacy_and_does_not_revive_stale_theme() {
+    fn only_the_kaizian_state_directory_is_read() {
         let home = tempfile::tempdir().unwrap();
-        for (relative, name) in [
-            (".config/omarchy/current", "Legacy"),
-            (".local/state/omarchy/current", "Current"),
-        ] {
+        for relative in [".config/omarchy/current", ".local/state/omarchy/current"] {
             let path = home.path().join(relative);
             fs::create_dir_all(path.join("theme")).unwrap();
             fs::write(path.join("theme/colors.toml"), ANSI).unwrap();
-            fs::write(path.join("theme.name"), name).unwrap();
+            fs::write(path.join("theme.name"), "Elsewhere").unwrap();
         }
-        assert_eq!(
-            Theme::system_from_home(Some(home.path())).name.as_ref(),
-            "Current"
-        );
-        let current = home.path().join(".local/state/omarchy/current");
-        fs::write(current.join("theme/colors.toml"), "broken").unwrap();
         assert_eq!(
             Theme::system_from_home(Some(home.path())).name.as_ref(),
             "Tokyo Night"
         );
-        fs::remove_dir_all(current).unwrap();
+        let current = home.path().join(CURRENT);
+        fs::create_dir_all(current.join("theme")).unwrap();
+        fs::write(current.join("theme/colors.toml"), ANSI).unwrap();
+        fs::write(current.join("theme.name"), "Current").unwrap();
         assert_eq!(
             Theme::system_from_home(Some(home.path())).name.as_ref(),
-            "Legacy"
+            "Current"
+        );
+        fs::write(current.join("theme/colors.toml"), "broken").unwrap();
+        assert_eq!(
+            Theme::system_from_home(Some(home.path())).name.as_ref(),
+            "Tokyo Night"
         );
     }
 
@@ -508,7 +492,7 @@ mod tests {
     #[test]
     fn system_loader_follows_current_theme_symlink() {
         let home = tempfile::tempdir().unwrap();
-        let current = home.path().join(".config/omarchy/current");
+        let current = home.path().join(CURRENT);
         let target = home.path().join("custom-theme");
         fs::create_dir_all(&current).unwrap();
         fs::create_dir_all(&target).unwrap();
@@ -548,7 +532,7 @@ mod tests {
     }
     #[test]
     fn missing_current_directory_is_an_error() {
-        assert!(Theme::from_current_dir("/nonexistent-omarchy-theme-test/current").is_err());
+        assert!(Theme::from_current_dir("/nonexistent-kaizian-theme-test/current").is_err());
     }
     #[test]
     fn bundled_themes_have_readable_text_and_statuses() {
